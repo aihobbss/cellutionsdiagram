@@ -1,0 +1,1534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cellutions n8n Workflow Architecture</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap');
+        
+        :root {
+            --bg: #0a0e1a;
+            --bg-secondary: #141927;
+            --bg-tertiary: #1e2639;
+            --accent-blue: #4a9eff;
+            --accent-green: #4ade80;
+            --accent-yellow: #fbbf24;
+            --accent-red: #ef4444;
+            --accent-purple: #a78bfa;
+            --text-primary: #e2e8f0;
+            --text-secondary: #94a3b8;
+            --border: #2d3748;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text-primary);
+            padding: 2rem;
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .subtitle {
+            color: var(--text-secondary);
+            margin-bottom: 3rem;
+            font-size: 1.1rem;
+        }
+        
+        .legend {
+            display: flex;
+            gap: 2rem;
+            margin-bottom: 3rem;
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .legend-box {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            border: 2px solid;
+        }
+        
+        .legend-box.trigger { background: rgba(74, 158, 255, 0.2); border-color: var(--accent-blue); }
+        .legend-box.ai { background: rgba(167, 139, 250, 0.2); border-color: var(--accent-purple); }
+        .legend-box.data { background: rgba(74, 222, 128, 0.2); border-color: var(--accent-green); }
+        .legend-box.action { background: rgba(251, 191, 36, 0.2); border-color: var(--accent-yellow); }
+        .legend-box.decision { background: rgba(239, 68, 68, 0.2); border-color: var(--accent-red); }
+        
+        .workflows {
+            display: flex;
+            flex-direction: column;
+            gap: 3rem;
+        }
+        
+        .workflow {
+            background: var(--bg-secondary);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            padding: 2rem;
+        }
+        
+        .workflow-header {
+            margin-bottom: 2rem;
+            padding-bottom: 1rem;
+            border-bottom: 2px solid var(--border);
+        }
+        
+        .workflow-title {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        
+        .workflow-number {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            background: var(--accent-blue);
+            color: var(--bg);
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 1.2rem;
+        }
+        
+        .workflow-description {
+            color: var(--text-secondary);
+            font-size: 1rem;
+        }
+        
+        .nodes-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            position: relative;
+        }
+        
+        .node {
+            background: var(--bg-tertiary);
+            border: 2px solid;
+            border-radius: 8px;
+            padding: 1rem 1.5rem;
+            min-width: 200px;
+            max-width: 300px;
+            position: relative;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .node:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+        }
+        
+        .node.trigger { border-color: var(--accent-blue); }
+        .node.ai { border-color: var(--accent-purple); }
+        .node.data { border-color: var(--accent-green); }
+        .node.action { border-color: var(--accent-yellow); }
+        .node.decision { border-color: var(--accent-red); }
+        
+        .node-type {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 0.5rem;
+            opacity: 0.7;
+        }
+        
+        .node.trigger .node-type { color: var(--accent-blue); }
+        .node.ai .node-type { color: var(--accent-purple); }
+        .node.data .node-type { color: var(--accent-green); }
+        .node.action .node-type { color: var(--accent-yellow); }
+        .node.decision .node-type { color: var(--accent-red); }
+        
+        .node-name {
+            font-weight: 600;
+            font-size: 1rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .node-details {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+        
+        .node-code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 0.5rem;
+            border-radius: 4px;
+            margin-top: 0.5rem;
+            color: var(--accent-green);
+        }
+        
+        .flow-arrow {
+            display: inline-block;
+            color: var(--text-secondary);
+            font-size: 1.5rem;
+            margin: 0 1rem;
+        }
+        
+        .section {
+            margin: 2rem 0;
+        }
+        
+        .section-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: var(--accent-blue);
+        }
+        
+        .branch {
+            margin-left: 2rem;
+            padding-left: 1rem;
+            border-left: 3px solid var(--accent-blue);
+        }
+        
+        .branch-label {
+            font-weight: 600;
+            color: var(--accent-yellow);
+            margin-bottom: 0.5rem;
+        }
+        
+        .note {
+            background: rgba(239, 68, 68, 0.1);
+            border-left: 4px solid var(--accent-red);
+            padding: 1rem;
+            margin: 1rem 0;
+            border-radius: 4px;
+        }
+        
+        .note-title {
+            font-weight: 600;
+            color: var(--accent-red);
+            margin-bottom: 0.5rem;
+        }
+        
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 1.5rem;
+        }
+        
+        @media (max-width: 768px) {
+            body { padding: 1rem; }
+            h1 { font-size: 1.8rem; }
+            .grid-2 { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Cellutions n8n Workflow Architecture</h1>
+        <p class="subtitle">Complete system diagram showing all workflows, nodes, and data flow</p>
+        
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-box trigger"></div>
+                <span>Trigger/Webhook</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-box ai"></div>
+                <span>AI/Logic</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-box data"></div>
+                <span>Database/Storage</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-box action"></div>
+                <span>External Action</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-box decision"></div>
+                <span>Conditional/Branch</span>
+            </div>
+        </div>
+
+        <div class="workflows">
+            <!-- WORKFLOW 1: MAIN CONVERSATION -->
+            <div class="workflow">
+                <div class="workflow-header">
+                    <div class="workflow-title">
+                        <span class="workflow-number">1</span>
+                        Main Conversation Workflow
+                    </div>
+                    <div class="workflow-description">
+                        Handles all incoming messages from Facebook/Instagram, manages conversation state, and coordinates with other workflows
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Entry Point</div>
+                    <div class="nodes-container">
+                        <div class="node trigger">
+                            <div class="node-type">Webhook</div>
+                            <div class="node-name">Meta Message Received</div>
+                            <div class="node-details">
+                                Listens for incoming messages from Facebook/Instagram Graph API
+                            </div>
+                            <div class="node-code">POST /webhook/meta-messages</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Customer Lookup & Case Management</div>
+                    <div class="nodes-container">
+                        <div class="node data">
+                            <div class="node-type">Google Sheets</div>
+                            <div class="node-name">Lookup Customer Case</div>
+                            <div class="node-details">
+                                Search Cases sheet by customer_id<br>
+                                Return: case_status, case_id, quote_timestamp, all case data
+                            </div>
+                        </div>
+
+                        <div class="node decision">
+                            <div class="node-type">IF Node</div>
+                            <div class="node-name">Customer Exists?</div>
+                            <div class="node-details">
+                                • Yes → Load existing case<br>
+                                • No → Create new case
+                            </div>
+                        </div>
+
+                        <div class="node data">
+                            <div class="node-type">Google Sheets</div>
+                            <div class="node-name">Create New Case</div>
+                            <div class="node-details">
+                                Generate case_id: CS-2026-XXXX<br>
+                                Set status: "new"<br>
+                                Store customer_id, timestamp
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Quote Expiration Check</div>
+                    <div class="nodes-container">
+                        <div class="node decision">
+                            <div class="node-type">IF Node</div>
+                            <div class="node-name">Quote > 2 Weeks Old?</div>
+                            <div class="node-details">
+                                Check if quote_timestamp > 14 days<br>
+                                AND customer is responding to accept quote
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">IF Quote Expired:</div>
+                        <div class="nodes-container">
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Ask if Info Changed</div>
+                                <div class="node-details">
+                                    "Has anything changed with the phone since you last contacted us?"
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">IF Node</div>
+                                <div class="node-name">Info Changed?</div>
+                                <div class="node-details">
+                                    • Yes → Update case fields, send new grading request<br>
+                                    • No → Resend same grading request with old data
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case Status</div>
+                                <div class="node-details">
+                                    Set status: "awaiting_grade"<br>
+                                    Update timestamp
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Send Grading Request</div>
+                                <div class="node-details">
+                                    Post to #grading-requests with old/updated info
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Business Hours Check</div>
+                    <div class="nodes-container">
+                        <div class="node decision">
+                            <div class="node-type">Schedule Node</div>
+                            <div class="node-name">Within Business Hours?</div>
+                            <div class="node-details">
+                                Check if current time is within configured hours<br>
+                                24/7 operation - always proceed
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">AI Conversation Agent</div>
+                    <div class="nodes-container">
+                        <div class="node ai">
+                            <div class="node-type">AI Agent Node</div>
+                            <div class="node-name">Claude Conversation Handler</div>
+                            <div class="node-details">
+                                <strong>Context:</strong> case_status, case data, conversation history<br>
+                                <strong>Tools available:</strong><br>
+                                • lookup_customer_case<br>
+                                • update_case_status<br>
+                                • search_phone_database<br>
+                                • verify_address_distance<br>
+                                • create_manual_review
+                            </div>
+                        </div>
+
+                        <div class="node data">
+                            <div class="node-type">n8n Memory</div>
+                            <div class="node-name">Simple Memory</div>
+                            <div class="node-details">
+                                Stores last 10 messages per customer_id<br>
+                                Provides conversation context to AI
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="note">
+                        <div class="note-title">Error Handling</div>
+                        If Claude API fails → Send to manual review with note "claude down"
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Conversation Flow Branches</div>
+                    
+                    <div class="branch">
+                        <div class="branch-label">Branch 1: Collecting Phone Info</div>
+                        <div class="nodes-container">
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Extract Phone Details</div>
+                                <div class="node-details">
+                                    • Brand (Apple, Samsung, Google)<br>
+                                    • Model (iPhone 15 Pro, S23 Ultra)<br>
+                                    • Carrier Status (Unlocked/Locked)<br>
+                                    • Customer description of condition
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">IF Node</div>
+                                <div class="node-name">Multiple Phones Detected?</div>
+                                <div class="node-details">
+                                    AI detects keywords: "I have 2 phones", "also selling", etc.<br>
+                                    Sets case_type: "multi_phone"
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Search Phone Database</div>
+                                <div class="node-details">
+                                    Fuzzy match phone model in Pricing sheet<br>
+                                    Returns: available conditions & prices
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">IF Node</div>
+                                <div class="node-name">Phone in Database?</div>
+                                <div class="node-details">
+                                    • Yes → Continue to IMEI/photos<br>
+                                    • No → "Sorry, we don't buy that model"
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case</div>
+                                <div class="node-details">
+                                    Store: phone_model, carrier_status, customer_description<br>
+                                    Set status: "awaiting_imei" (iPhone) or "awaiting_photos" (Samsung)
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Branch 2: IMEI Collection (iPhone Only)</div>
+                        <div class="nodes-container">
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Request IMEI</div>
+                                <div class="node-details">
+                                    Ask customer for IMEI number<br>
+                                    Explain how to find it
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">Code Node</div>
+                                <div class="node-name">Validate IMEI Format</div>
+                                <div class="node-details">
+                                    Check digit count (15 digits for IMEI)<br>
+                                    • Valid → Proceed to IMEI check<br>
+                                    • Invalid → Ask customer to verify
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Execute Workflow</div>
+                                <div class="node-name">Call IMEI Check Workflow</div>
+                                <div class="node-details">
+                                    Pass: IMEI number, case_id<br>
+                                    Wait for response
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">IF Node</div>
+                                <div class="node-name">IMEI Check Result</div>
+                                <div class="node-details">
+                                    • Success → Store IMEI data, continue<br>
+                                    • Failed (1st try) → Ask to verify IMEI<br>
+                                    • Failed (2nd try) → Reject phone<br>
+                                    • sickw down → Manual review
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Store IMEI Data</div>
+                                <div class="node-details">
+                                    Store JSON: model, icloud_status, demo_unit, blacklist_status, sim_lock_status<br>
+                                    Set status: "awaiting_photos"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Branch 3: Photo Collection</div>
+                        <div class="nodes-container">
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Request Photos</div>
+                                <div class="node-details">
+                                    Ask for front and back photos<br>
+                                    (4+ photos for multiple phones)
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">IF Node</div>
+                                <div class="node-name">Photos Received?</div>
+                                <div class="node-details">
+                                    Check if message contains attachments<br>
+                                    • Yes → Process photos<br>
+                                    • No → Ask once more<br>
+                                    • Still no → Do not proceed
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">HTTP Request</div>
+                                <div class="node-name">Download Photos from Meta</div>
+                                <div class="node-details">
+                                    Get photo URLs from Meta API<br>
+                                    Download images as binary data
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Google Drive</div>
+                                <div class="node-name">Store Photos</div>
+                                <div class="node-details">
+                                    Upload to Google Drive folder<br>
+                                    Organize by case_id<br>
+                                    Store URLs in case record
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case</div>
+                                <div class="node-details">
+                                    Store photo URLs<br>
+                                    Set status: "awaiting_grade"
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack Block Kit</div>
+                                <div class="node-name">Send Grading Request</div>
+                                <div class="node-details">
+                                    Post to #grading-requests channel:<br>
+                                    • Case ID<br>
+                                    • Phone model, carrier status<br>
+                                    • IMEI data (iPhone only)<br>
+                                    • Customer description<br>
+                                    • Photos (embedded)<br>
+                                    • Condition grade buttons
+                                </div>
+                            </div>
+
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Notify Customer</div>
+                                <div class="node-details">
+                                    "Thanks! I've sent your photos for review. I'll have a quote for you shortly."
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="note">
+                            <div class="note-title">Error Handling</div>
+                            If Slack API fails → Stop workflow, notify admin
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Branch 4: After Quote Accepted</div>
+                        <div class="nodes-container">
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Request Address</div>
+                                <div class="node-details">
+                                    Ask for pickup address
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">HTTP Request</div>
+                                <div class="node-name">Google Geocoding API</div>
+                                <div class="node-details">
+                                    Validate address<br>
+                                    Get coordinates<br>
+                                    • Found → Proceed<br>
+                                    • Similar found → Confirm with customer<br>
+                                    • Not found → Ask for formatted address
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">Code Node</div>
+                                <div class="node-name">Calculate Distance</div>
+                                <div class="node-details">
+                                    Straight-line distance from home base<br>
+                                    Check if within 20-mile radius
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">IF Node</div>
+                                <div class="node-name">Distance Check</div>
+                                <div class="node-details">
+                                    • Within 20 miles → Continue to scheduling<br>
+                                    • Over 20 miles + single phone → Manual review (client approval)<br>
+                                    • Over 20 miles + multiple phones → Bypass, continue
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Store Address</div>
+                                <div class="node-details">
+                                    Save validated address & distance<br>
+                                    Set status: "scheduling"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Branch 5: Scheduling</div>
+                        <div class="nodes-container">
+                            <div class="node data">
+                                <div class="node-type">Google Calendar</div>
+                                <div class="node-name">Query Available Slots</div>
+                                <div class="node-details">
+                                    Get next 7 days of calendar<br>
+                                    Find open 30-minute slots<br>
+                                    Return list of available times
+                                </div>
+                            </div>
+
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Present Time Slots</div>
+                                <div class="node-details">
+                                    Format available times as list<br>
+                                    Ask customer to choose<br>
+                                    Back-to-back bookings allowed
+                                </div>
+                            </div>
+
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Parse Customer Choice</div>
+                                <div class="node-details">
+                                    Extract chosen time from message<br>
+                                    Handle variations: "2pm", "2:00", "option 2", etc.
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Calendar</div>
+                                <div class="node-name">Create Calendar Event</div>
+                                <div class="node-details">
+                                    Book 30-minute slot<br>
+                                    Title: "[Case ID] - [Phone Model]"<br>
+                                    Description: Address, quote amount, customer handle
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case</div>
+                                <div class="node-details">
+                                    Store pickup_time, calendar_event_id<br>
+                                    Set status: "scheduled"
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack Block Kit</div>
+                                <div class="node-name">Send Pickup Notification</div>
+                                <div class="node-details">
+                                    Post to #scheduled-pickups:<br>
+                                    • All case details<br>
+                                    • Pickup time & address<br>
+                                    • Quote amount<br>
+                                    • Distance & status<br>
+                                    • Action buttons (On My Way, Complete, Renegotiate, Reschedule, Cancel)
+                                </div>
+                            </div>
+
+                            <div class="node ai">
+                                <div class="node-type">AI Agent</div>
+                                <div class="node-name">Confirm with Customer</div>
+                                <div class="node-details">
+                                    "Perfect! I'll see you at [address] on [date] at [time]. Looking forward to it!"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Branch 6: Manual Review</div>
+                        <div class="nodes-container">
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Send to Manual Review</div>
+                                <div class="node-details">
+                                    Post to #manual-review channel:<br>
+                                    • Case details<br>
+                                    • Reason (customer negotiating, bot confused, sickw down, claude down, out of range single phone, etc.)<br>
+                                    • Conversation history<br>
+                                    • Customer handle for direct contact
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Mark Manual Review</div>
+                                <div class="node-details">
+                                    Set status: "manual_review"<br>
+                                    Store reason in notes<br>
+                                    Automation stops here
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Response to Customer</div>
+                    <div class="nodes-container">
+                        <div class="node action">
+                            <div class="node-type">HTTP Request</div>
+                            <div class="node-name">Send Message via Meta API</div>
+                            <div class="node-details">
+                                POST to Graph API /messages<br>
+                                Send AI agent's response to customer<br>
+                                Handle 24-hour window restrictions
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- WORKFLOW 2: IMEI CHECK -->
+            <div class="workflow">
+                <div class="workflow-header">
+                    <div class="workflow-title">
+                        <span class="workflow-number">2</span>
+                        IMEI Check Workflow (Sub-workflow)
+                    </div>
+                    <div class="workflow-description">
+                        Scrapes sickw.com to validate IMEI and retrieve phone details. Called from main workflow for iPhone cases only.
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Input Parameters</div>
+                    <div class="nodes-container">
+                        <div class="node trigger">
+                            <div class="node-type">Webhook/Execute</div>
+                            <div class="node-name">Receive IMEI Request</div>
+                            <div class="node-details">
+                                Input: IMEI number, case_id<br>
+                                Called from main workflow
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">sickw.com Interaction</div>
+                    <div class="nodes-container">
+                        <div class="node action">
+                            <div class="node-type">HTTP Request</div>
+                            <div class="node-name">Login to sickw.com</div>
+                            <div class="node-details">
+                                POST credentials<br>
+                                Store session cookie/token
+                            </div>
+                        </div>
+
+                        <div class="node action">
+                            <div class="node-type">HTTP Request</div>
+                            <div class="node-name">Submit IMEI Check</div>
+                            <div class="node-details">
+                                Select: "iPhone Carrier/FMI Status/Warranty & Blacklist Report"<br>
+                                POST IMEI number<br>
+                                Wait for response
+                            </div>
+                        </div>
+
+                        <div class="node action">
+                            <div class="node-type">HTTP Request</div>
+                            <div class="node-name">Scrape Results Page</div>
+                            <div class="node-details">
+                                Parse HTML response<br>
+                                Extract data fields
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="note">
+                        <div class="note-title">Error Handling</div>
+                        If any HTTP request fails or times out (3 retries) → Return error: "sickw down"
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Data Extraction</div>
+                    <div class="nodes-container">
+                        <div class="node ai">
+                            <div class="node-type">Code Node</div>
+                            <div class="node-name">Parse IMEI Data</div>
+                            <div class="node-details">
+                                Extract from HTML:<br>
+                                • Model (e.g., "iPhone 15 Pro A2848")<br>
+                                • iCloud Status (e.g., "Clean", "ON")<br>
+                                • Demo Unit (e.g., "No")<br>
+                                • Blacklist Status (e.g., "Clean")<br>
+                                • SIM-Lock Status (e.g., "Unlocked")
+                            </div>
+                        </div>
+
+                        <div class="node decision">
+                            <div class="node-type">IF Node</div>
+                            <div class="node-name">Data Extracted Successfully?</div>
+                            <div class="node-details">
+                                • Yes → Format and return<br>
+                                • No → Return error "IMEI check failed"
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Return to Main Workflow</div>
+                    <div class="nodes-container">
+                        <div class="node action">
+                            <div class="node-type">Respond to Workflow</div>
+                            <div class="node-name">Return IMEI Data</div>
+                            <div class="node-details">
+                                Return JSON object:<br>
+                                {<br>
+                                  "success": true/false,<br>
+                                  "data": { model, icloud_status, demo_unit, blacklist_status, sim_lock_status },<br>
+                                  "error": "reason if failed"<br>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- WORKFLOW 3: GRADING BUTTON HANDLER -->
+            <div class="workflow">
+                <div class="workflow-header">
+                    <div class="workflow-title">
+                        <span class="workflow-number">3</span>
+                        Grading Button Handler Workflow
+                    </div>
+                    <div class="workflow-description">
+                        Processes condition grade selections from Slack buttons, calculates quote, and sends to customer
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Entry Point</div>
+                    <div class="nodes-container">
+                        <div class="node trigger">
+                            <div class="node-type">Webhook</div>
+                            <div class="node-name">Slack Button Interaction</div>
+                            <div class="node-details">
+                                Receives Slack button click payload<br>
+                                POST /webhook/slack-buttons
+                            </div>
+                            <div class="node-code">action_id: "grade_excellent_CS-2026-0156"</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Parse Button Action</div>
+                    <div class="nodes-container">
+                        <div class="node ai">
+                            <div class="node-type">Code Node</div>
+                            <div class="node-name">Extract Action Data</div>
+                            <div class="node-details">
+                                Parse action_id to get:<br>
+                                • Action type (grade, request_photos, reject)<br>
+                                • Condition grade (if applicable)<br>
+                                • Case ID
+                            </div>
+                        </div>
+
+                        <div class="node data">
+                            <div class="node-type">Google Sheets</div>
+                            <div class="node-name">Lookup Case</div>
+                            <div class="node-details">
+                                Get case data by case_id<br>
+                                Load: phone_model, carrier_status, customer_id
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Handle Button Actions</div>
+                    
+                    <div class="branch">
+                        <div class="branch-label">Action: Condition Grade Selected</div>
+                        <div class="nodes-container">
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Lookup Price</div>
+                                <div class="node-details">
+                                    Search Pricing sheet:<br>
+                                    phone_model + carrier_status + condition_grade<br>
+                                    Return: price
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case</div>
+                                <div class="node-details">
+                                    Store: condition_grade, quote_amount, quote_timestamp<br>
+                                    Set status: "quoted"
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">HTTP Request</div>
+                                <div class="node-name">Send Quote to Customer</div>
+                                <div class="node-details">
+                                    Via Meta API:<br>
+                                    "Based on your [model] ([carrier], [condition]), I can offer you $[amount]. Interested?"
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Slack Message</div>
+                                <div class="node-details">
+                                    Add checkmark to selected grade button<br>
+                                    Show "Quote sent: $[amount]"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Action: Request Better Photos</div>
+                        <div class="nodes-container">
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case Status</div>
+                                <div class="node-details">
+                                    Set status: "awaiting_photos"<br>
+                                    Clear old photo URLs
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">HTTP Request</div>
+                                <div class="node-name">Ask for New Photos</div>
+                                <div class="node-details">
+                                    Via Meta API:<br>
+                                    "Could you send clearer photos? I need better lighting to give you an accurate quote."
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Slack Message</div>
+                                <div class="node-details">
+                                    Mark as "Requested new photos"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Action: Reject Phone</div>
+                        <div class="nodes-container">
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case Status</div>
+                                <div class="node-details">
+                                    Set status: "rejected"<br>
+                                    Store rejection reason
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">HTTP Request</div>
+                                <div class="node-name">Notify Customer</div>
+                                <div class="node-details">
+                                    Via Meta API:<br>
+                                    "Sorry, we're unable to purchase that phone."
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Slack Message</div>
+                                <div class="node-details">
+                                    Mark as "Rejected"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- WORKFLOW 4: PICKUP MANAGEMENT -->
+            <div class="workflow">
+                <div class="workflow-header">
+                    <div class="workflow-title">
+                        <span class="workflow-number">4</span>
+                        Pickup Management Workflow
+                    </div>
+                    <div class="workflow-description">
+                        Handles all pickup-related actions from Slack buttons (on my way, complete, renegotiate, reschedule, cancel)
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Entry Point</div>
+                    <div class="nodes-container">
+                        <div class="node trigger">
+                            <div class="node-type">Webhook</div>
+                            <div class="node-name">Slack Pickup Button Click</div>
+                            <div class="node-details">
+                                Receives button interaction from #scheduled-pickups<br>
+                                POST /webhook/slack-buttons
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Parse Action</div>
+                    <div class="nodes-container">
+                        <div class="node ai">
+                            <div class="node-type">Code Node</div>
+                            <div class="node-name">Extract Button Data</div>
+                            <div class="node-details">
+                                Parse to get:<br>
+                                • Action (on_my_way, complete, renegotiate, reschedule, cancel, no_show)<br>
+                                • Case ID
+                            </div>
+                        </div>
+
+                        <div class="node data">
+                            <div class="node-type">Google Sheets</div>
+                            <div class="node-name">Lookup Case</div>
+                            <div class="node-details">
+                                Get all case data by case_id
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Handle Pickup Actions</div>
+
+                    <div class="branch">
+                        <div class="branch-label">Action: I'm On My Way</div>
+                        <div class="nodes-container">
+                            <div class="node decision">
+                                <div class="node-type">Code Node</div>
+                                <div class="node-name">Check Time Window</div>
+                                <div class="node-details">
+                                    Calculate time since last customer message<br>
+                                    • Within 24 hours → Can send via Meta<br>
+                                    • Over 24 hours → Cannot send
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">HTTP Request</div>
+                                <div class="node-name">Send "On My Way" Message</div>
+                                <div class="node-details">
+                                    Try to send via Meta API:<br>
+                                    "Hi! I'm on my way to [address]. See you soon!"
+                                </div>
+                            </div>
+
+                            <div class="node decision">
+                                <div class="node-type">IF Node</div>
+                                <div class="node-name">Message Sent?</div>
+                                <div class="node-details">
+                                    • Success → Update Slack<br>
+                                    • Failed (24hr window) → Show customer handle in Slack
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Slack Message</div>
+                                <div class="node-details">
+                                    Show "✓ Customer notified" or<br>
+                                    "⚠️ Cannot send (>24hrs). Contact: @customer_handle"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Action: Pickup Complete</div>
+                        <div class="nodes-container">
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case</div>
+                                <div class="node-details">
+                                    Set status: "completed"<br>
+                                    Store completion_timestamp<br>
+                                    If final_amount not set, use quote_amount
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Calendar</div>
+                                <div class="node-name">Mark Calendar Event</div>
+                                <div class="node-details">
+                                    Add "✓ COMPLETED" to event title<br>
+                                    Or delete event
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Message</div>
+                                <div class="node-details">
+                                    Mark as "✓ Completed" with timestamp<br>
+                                    Disable all action buttons
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Action: Renegotiate Price</div>
+                        <div class="nodes-container">
+                            <div class="node action">
+                                <div class="node-type">Slack Modal</div>
+                                <div class="node-name">Open Price Modal</div>
+                                <div class="node-details">
+                                    Show modal with:<br>
+                                    • Original quote: $[amount]<br>
+                                    • Input field: "New final amount"<br>
+                                    • Optional notes field
+                                </div>
+                            </div>
+
+                            <div class="node trigger">
+                                <div class="node-type">Modal Submission</div>
+                                <div class="node-name">Receive New Price</div>
+                                <div class="node-details">
+                                    Extract new_amount and notes from modal submission
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Final Amount</div>
+                                <div class="node-details">
+                                    Store: final_amount, renegotiation_notes<br>
+                                    Keep original quote_amount for records
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Pickup Message</div>
+                                <div class="node-details">
+                                    Show: "Renegotiated: $[old] → $[new]"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Action: Reschedule</div>
+                        <div class="nodes-container">
+                            <div class="node data">
+                                <div class="node-type">Google Calendar</div>
+                                <div class="node-name">Query New Available Slots</div>
+                                <div class="node-details">
+                                    Get next 7 days availability<br>
+                                    Exclude current booked time
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack Modal</div>
+                                <div class="node-name">Show Time Selection</div>
+                                <div class="node-details">
+                                    Modal with dropdown of available slots
+                                </div>
+                            </div>
+
+                            <div class="node trigger">
+                                <div class="node-type">Modal Submission</div>
+                                <div class="node-name">Receive New Time</div>
+                                <div class="node-details">
+                                    Extract chosen time slot
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Calendar</div>
+                                <div class="node-name">Update Calendar</div>
+                                <div class="node-details">
+                                    Delete old event<br>
+                                    Create new event at chosen time
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Pickup Time</div>
+                                <div class="node-details">
+                                    Store new pickup_time, calendar_event_id
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">HTTP Request</div>
+                                <div class="node-name">Notify Customer (if possible)</div>
+                                <div class="node-details">
+                                    Try to send via Meta:<br>
+                                    "Pickup rescheduled to [new time]"
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Pickup Message</div>
+                                <div class="node-details">
+                                    Show new pickup time<br>
+                                    Note if customer was/wasn't notified
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Action: Cancel Pickup</div>
+                        <div class="nodes-container">
+                            <div class="node data">
+                                <div class="node-type">Google Calendar</div>
+                                <div class="node-name">Delete Calendar Event</div>
+                                <div class="node-details">
+                                    Free up the time slot
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case</div>
+                                <div class="node-details">
+                                    Set status: "cancelled"<br>
+                                    Store cancellation_timestamp and reason
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Message</div>
+                                <div class="node-details">
+                                    Mark as "Cancelled"<br>
+                                    Disable action buttons
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="branch">
+                        <div class="branch-label">Action: Customer No-Show</div>
+                        <div class="nodes-container">
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Update Case Status</div>
+                                <div class="node-details">
+                                    Set status: "no_show"
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">HTTP Request</div>
+                                <div class="node-name">Send Reschedule Offer</div>
+                                <div class="node-details">
+                                    Via Meta (if within window):<br>
+                                    "Sorry I missed you! Would you like to reschedule?"
+                                </div>
+                            </div>
+
+                            <div class="node data">
+                                <div class="node-type">Google Sheets</div>
+                                <div class="node-name">Reset to Scheduling</div>
+                                <div class="node-details">
+                                    If customer responds "yes":<br>
+                                    Set status: "scheduling"<br>
+                                    Main workflow handles rescheduling
+                                </div>
+                            </div>
+
+                            <div class="node action">
+                                <div class="node-type">Slack</div>
+                                <div class="node-name">Update Message</div>
+                                <div class="node-details">
+                                    Mark as "Customer No-Show"<br>
+                                    Show "Reschedule offered"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- WORKFLOW 5: DAILY SUMMARY -->
+            <div class="workflow">
+                <div class="workflow-header">
+                    <div class="workflow-title">
+                        <span class="workflow-number">5</span>
+                        Daily Summary Workflow
+                    </div>
+                    <div class="workflow-description">
+                        Runs at end of each day to summarize activity and preview tomorrow's schedule
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Trigger</div>
+                    <div class="nodes-container">
+                        <div class="node trigger">
+                            <div class="node-type">Schedule</div>
+                            <div class="node-name">Daily Cron Job</div>
+                            <div class="node-details">
+                                Runs at 8:00 PM daily<br>
+                                Cron: 0 20 * * *
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Data Collection</div>
+                    <div class="nodes-container">
+                        <div class="node data">
+                            <div class="node-type">Google Sheets</div>
+                            <div class="node-name">Query Today's Activity</div>
+                            <div class="node-details">
+                                Filter cases by today's date:<br>
+                                • Count completed pickups<br>
+                                • Sum total spent<br>
+                                • Count grading requests (completed & pending)<br>
+                                • Count manual review cases
+                            </div>
+                        </div>
+
+                        <div class="node data">
+                            <div class="node-type">Google Calendar</div>
+                            <div class="node-name">Query Tomorrow's Schedule</div>
+                            <div class="node-details">
+                                Get all events for tomorrow<br>
+                                Extract: time, case_id, phone model, amount
+                            </div>
+                        </div>
+
+                        <div class="node ai">
+                            <div class="node-type">Code Node</div>
+                            <div class="node-name">Calculate Totals</div>
+                            <div class="node-details">
+                                Sum tomorrow's pickup amounts<br>
+                                Format time slots<br>
+                                Build summary message
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Send Summary</div>
+                    <div class="nodes-container">
+                        <div class="node action">
+                            <div class="node-type">Slack</div>
+                            <div class="node-name">Post Summary to #scheduled-pickups</div>
+                            <div class="node-details">
+                                Daily Summary - [Date]:<br>
+                                • Pickups Completed: X<br>
+                                • Total Spent: $X,XXX<br>
+                                • Grading Requests: X/X completed<br>
+                                • Manual Review Cases: X<br>
+                                <br>
+                                Tomorrow's Schedule (X pickups):<br>
+                                • 10:00 AM - iPhone 14 Pro - $520<br>
+                                • 2:00 PM - S23 Ultra - $680<br>
+                                Total cash needed: $X,XXX
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section" style="margin-top: 4rem; padding-top: 2rem; border-top: 2px solid var(--border);">
+            <h2 style="font-size: 2rem; margin-bottom: 1rem;">Google Sheets Structure</h2>
+            
+            <div class="grid-2">
+                <div class="workflow">
+                    <h3 style="color: var(--accent-green); margin-bottom: 1rem;">Sheet 1: Pricing Database</h3>
+                    <div class="node-code" style="font-size: 0.9rem;">
+Phone Model | Carrier Status | Condition Grade | Price
+--------------------------------------------------------
+iPhone 15 Pro | Unlocked | Mint | $750
+iPhone 15 Pro | Unlocked | Excellent | $650
+iPhone 15 Pro | Unlocked | Good | $550
+iPhone 15 Pro | Locked | Excellent | $500
+Samsung S23 Ultra | Unlocked | Mint | $700
+...
+                    </div>
+                </div>
+
+                <div class="workflow">
+                    <h3 style="color: var(--accent-green); margin-bottom: 1rem;">Sheet 2: Customer Cases</h3>
+                    <div class="node-code" style="font-size: 0.9rem;">
+Case ID | Customer ID | Status | Phone Model | Carrier | 
+Condition | IMEI Data (JSON) | Photo URLs | Quote | 
+Final Amount | Address | Distance | Pickup Time | 
+Calendar Event ID | Created | Last Updated | Notes
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section" style="margin-top: 2rem;">
+            <h2 style="font-size: 2rem; margin-bottom: 1rem;">Case Status Flow</h2>
+            <div class="node-code" style="font-size: 1rem; padding: 1.5rem;">
+new → collecting_info → awaiting_imei (iPhone) → awaiting_photos → 
+awaiting_grade → quoted → collecting_address → scheduling → 
+scheduled → completed
+
+Alternate endings: manual_review | rejected | cancelled | no_show
+            </div>
+        </div>
+
+        <div class="section" style="margin-top: 2rem;">
+            <h2 style="font-size: 2rem; margin-bottom: 1rem;">Error Handling Summary</h2>
+            <div class="workflow">
+                <div class="nodes-container">
+                    <div class="node decision">
+                        <div class="node-name">Claude API Fails</div>
+                        <div class="node-details">→ Manual review with note "claude down"</div>
+                    </div>
+                    <div class="node decision">
+                        <div class="node-name">Slack API Fails</div>
+                        <div class="node-details">→ Stop workflow, notify admin (grading/pickups won't work)</div>
+                    </div>
+                    <div class="node decision">
+                        <div class="node-name">sickw.com Fails</div>
+                        <div class="node-details">→ Manual review with note "sickw down"</div>
+                    </div>
+                    <div class="node decision">
+                        <div class="node-name">Meta API Fails</div>
+                        <div class="node-details">→ Cannot proceed, workflow stops</div>
+                    </div>
+                    <div class="node decision">
+                        <div class="node-name">Google Sheets Fails</div>
+                        <div class="node-details">→ Retry 3x, then manual review</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
